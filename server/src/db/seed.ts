@@ -1,6 +1,9 @@
+import 'dotenv/config';
 import { getDb, type DbAdapter } from './index.js';
 import { hashPassword } from '../utils/crypto.js';
 import { recordAudit, recordStockTransaction } from '../utils/audit.js';
+
+const SEED_ADVISORY_LOCK_ID = 8842102;
 
 export async function seedIfEmpty(db: DbAdapter): Promise<boolean> {
   const countRes = await db.query<{ cnt: string | number }>('SELECT COUNT(*)::int AS cnt FROM users');
@@ -8,7 +11,17 @@ export async function seedIfEmpty(db: DbAdapter): Promise<boolean> {
     return false;
   }
 
-  await db.transaction(async (tx) => {
+  if (db.dialect === 'pg') {
+    await db.query('SELECT pg_advisory_lock($1)', [SEED_ADVISORY_LOCK_ID]);
+  }
+
+  try {
+    const recheck = await db.query<{ cnt: string | number }>('SELECT COUNT(*)::int AS cnt FROM users');
+    if (Number(recheck.rows[0]?.cnt ?? 0) > 0) {
+      return false;
+    }
+
+    await db.transaction(async (tx) => {
     // 1. Users (4 RBAC roles)
     const usersData = [
       { email: 'admin@invin.io', name: 'Elena Vance', password: 'Admin@123', role: 'ADMIN' },
@@ -506,9 +519,14 @@ export async function seedIfEmpty(db: DbAdapter): Promise<boolean> {
       entityId: 'PO-2026-0104',
       details: { warehouse: 'WH-NYC', totalAmount: 3540 },
     });
-  });
+    });
 
-  return true;
+    return true;
+  } finally {
+    if (db.dialect === 'pg') {
+      await db.query('SELECT pg_advisory_unlock($1)', [SEED_ADVISORY_LOCK_ID]);
+    }
+  }
 }
 
 if (process.argv[1]?.endsWith('seed.ts')) {

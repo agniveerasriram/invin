@@ -609,3 +609,30 @@ test('Vercel single-file serverless entrypoint handles /api/health and dynamic h
   });
   assert.equal(localOriginRes.status, 200);
 });
+
+test('Supabase DB Configuration: resolves SUPABASE_DB_URL / POSTGRES_URL and configures pooler TLS', async () => {
+  const { resolveDatabaseUrl, buildPgPoolConfig } = await import('../src/db/index.js');
+
+  assert.equal(
+    resolveDatabaseUrl({
+      SUPABASE_DB_URL: 'postgresql://postgres.ref:pw@aws-0-ap-south-1.pooler.supabase.com:6543/postgres',
+      DATABASE_URL: 'postgresql://other',
+    }),
+    'postgresql://postgres.ref:pw@aws-0-ap-south-1.pooler.supabase.com:6543/postgres',
+  );
+  assert.equal(
+    resolveDatabaseUrl({ POSTGRES_URL: 'postgresql://vercel-supabase-integration:5432/postgres' }),
+    'postgresql://vercel-supabase-integration:5432/postgres',
+  );
+
+  const supaCfg = buildPgPoolConfig(
+    'postgresql://postgres.ref:pw@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?sslmode=require',
+    { VERCEL: '1' },
+  );
+  assert.equal(supaCfg.max, 3);
+  assert.deepEqual(supaCfg.ssl, { rejectUnauthorized: false });
+  assert.equal(supaCfg.connectionString?.includes('sslmode='), false);
+
+  const localCfg = buildPgPoolConfig('postgresql://postgres:pw@localhost:5432/invin', {});
+  assert.equal(localCfg.ssl, undefined);
+});

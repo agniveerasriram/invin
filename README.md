@@ -74,7 +74,7 @@ flowchart TD
 ## 6. Technology Stack
 - **Frontend:** React 19, TypeScript, Vite 6 (route-level `React.lazy()` code-splitting), React Router 7, `@zxing/browser` (WebRTC 1D/QR camera & image scanner), `jsbarcode` (SVG 1D barcode labels), `qrcode` (canvas QR rendering), `lucide-react`
 - **Backend:** Node.js 24, Express 5, TypeScript, Zod request validation, `crypto.scrypt` salted password hashing + HMAC-SHA256 HTTP-only cookie & Bearer auth, Helmet CSP, CSRF origin protection, sliding-window rate limiting
-- **Database:** PostgreSQL (`pg.Pool` when `DATABASE_URL` is configured, or zero-config embedded `@electric-sql/pglite` persisted to `./data/pgdata`)
+- **Database:** **Supabase PostgreSQL** (`pg.Pool` with TLS & Supavisor pooler support via `SUPABASE_DB_URL` / `DATABASE_URL` / `POSTGRES_URL`, or zero-config local embedded `@electric-sql/pglite` persisted in `./data/pgdata`)
 - **Deployment Target:** Local Node server or Vercel (single-file serverless API handler `api/index.ts` + static Vite frontend `dist/client` via `vercel.json`)
 
 ---
@@ -135,14 +135,19 @@ npm test
 npm start
 ```
 
-### Deploying to Vercel (Single-Function + Static SPA)
-1. Provision a managed PostgreSQL database (such as **Neon** or **Supabase**) and copy its connection URL.
+### Connecting to Supabase (Local or Production)
+1. Open your project in **Supabase Dashboard** -> **Connect** -> copy the **Transaction Pooler** (`port 6543`) or **Session Pooler** (`port 5432`) URI: `postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres`.
+2. Copy `.env.example` to `.env` and set `SUPABASE_DB_URL=<your-supabase-uri>` (or `DATABASE_URL`).
+3. Run `npm run db:seed` (or start the server with `npm run dev` / `npm start`) — the app checks `to_regclass('public.users')`, applies `server/src/db/schema.sql` under a PostgreSQL advisory lock, and seeds demo data automatically. *(You can also paste `server/src/db/schema.sql` directly into the Supabase SQL Editor if preferred.)*
+
+### Deploying to Vercel + Supabase (Single-Function + Static SPA)
+1. Connect **Supabase** to your Vercel project (either via Vercel's official **Supabase** integration which sets `POSTGRES_URL` automatically, or by manually adding `SUPABASE_DB_URL` / `DATABASE_URL`).
 2. Import **`agniveerasriram/invin`** into Vercel (`https://vercel.com/new`).
-3. Add these **Environment Variables** in Vercel Project Settings:
-   - `DATABASE_URL` — PostgreSQL connection string
+3. Ensure these **Environment Variables** are configured in Vercel Project Settings:
+   - `SUPABASE_DB_URL` *(or `POSTGRES_URL` from Vercel Supabase integration / `DATABASE_URL`)*
    - `AUTH_SECRET` — Random secret string (`>= 16` characters)
    - `GEMINI_API_KEY` or `OPENAI_API_KEY` *(optional, for LLM conversational refinement in AI Assistant)*
-4. Deploy — `vercel.json` builds `dist/client` and routes `/api/*` to the single serverless entrypoint `api/index.ts`, which auto-creates tables and seeds demo accounts on first cold start.
+4. Deploy — `vercel.json` builds `dist/client` and routes `/api/*` to the single serverless entrypoint `api/index.ts`, which safely initializes the Supabase schema & seed data once on first cold start.
 
 ---
 
