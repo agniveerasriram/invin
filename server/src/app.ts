@@ -42,6 +42,14 @@ export function createApp() {
     if (hostHeader && (origin === `http://${hostHeader}` || origin === `https://${hostHeader}`)) {
       return true;
     }
+    // On Vercel, trust the app's own domain regardless of CLIENT_ORIGIN misconfiguration.
+    if (
+      process.env.VERCEL &&
+      process.env.VERCEL_PROJECT_PRODUCTION_URL &&
+      origin === `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    ) {
+      return true;
+    }
     return false;
   };
 

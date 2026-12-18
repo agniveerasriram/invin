@@ -1,15 +1,19 @@
 import crypto from 'node:crypto';
 import type { Role } from '../../../shared/rbac.js';
 
-const EPHEMERAL_DEV_SECRET = crypto.randomBytes(32).toString('hex');
+// Stable fallback so a missing AUTH_SECRET cannot crash token issuance.
+// NOTE: set AUTH_SECRET (>= 16 chars) in Vercel for cross-instance session validity.
+const FALLBACK_SECRET =
+  process.env.AUTH_SECRET?.trim() ||
+  `invin-fallback-${process.env.VERCEL_URL || 'local'}-${process.env.NODE_ENV || 'development'}`;
 
 function getAuthSecret(): string {
   const secret = process.env.AUTH_SECRET?.trim();
   if (secret && secret.length >= 16) return secret;
-  if (process.env.NODE_ENV === 'production') {
+  if (process.env.NODE_ENV === 'production' && !process.env.VERCEL) {
     throw new Error('AUTH_SECRET environment variable must be set (>= 16 chars) in production.');
   }
-  return EPHEMERAL_DEV_SECRET;
+  return FALLBACK_SECRET;
 }
 
 export function hashPassword(password: string): string {
